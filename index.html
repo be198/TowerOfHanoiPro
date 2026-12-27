@@ -1,1 +1,267 @@
 
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TowerOfHanoiPro</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;min-height:100vh;
+ background:radial-gradient(circle at top,#25365c,#080d1b 70%);
+ color:white;font-family:Tahoma,Arial;
+ text-align:center;padding:20px 12px;
+}
+h1{font-size:27px;color:#67dcff;text-shadow:0 0 15px #00aaff}
+.sub{color:#b7c8e8;font-size:13px}
+.panel{
+ max-width:650px;margin:20px auto;
+ background:#111c32;border:1px solid #334969;
+ border-radius:20px;padding:18px;
+ box-shadow:0 10px 35px #0008;
+}
+.stats{display:flex;justify-content:space-around;gap:8px}
+.stat{
+ background:#202f4b;border-radius:12px;
+ padding:12px;flex:1;font-size:13px;
+}
+.stat strong{display:block;color:#62dcff;font-size:23px;margin-top:8px}
+#game{
+ display:flex;justify-content:space-around;
+ align-items:flex-end;height:280px;gap:8px;
+ margin-top:20px;padding:10px 3px 0;
+}
+.peg{
+ position:relative;flex:1;height:245px;
+ display:flex;flex-direction:column;
+ justify-content:flex-end;align-items:center;
+ cursor:pointer;border-radius:12px;
+ transition:.2s;
+}
+.peg.selected{background:#ffffff12;outline:2px solid #53d8ff}
+.rod{
+ position:absolute;bottom:0;width:10px;height:210px;
+ border-radius:8px 8px 0 0;
+ background:linear-gradient(90deg,#9aa9c2,#e3efff,#7888a5);
+ box-shadow:0 0 12px #80bfff55;
+ pointer-events:none;
+}
+.base{
+ position:absolute;bottom:0;width:95%;height:13px;
+ background:linear-gradient(#c1d5ed,#657d9c);
+ border-radius:10px;z-index:2;
+}
+.disks{
+ position:absolute;bottom:13px;width:100%;
+ display:flex;flex-direction:column-reverse;
+ align-items:center;gap:3px;z-index:3;
+ pointer-events:none;
+}
+.disk{
+ height:27px;border-radius:8px;
+ border:2px solid #ffffff55;
+ box-shadow:0 3px 9px #0008;
+ transition:width .25s,transform .25s;
+}
+.peg small{
+ position:absolute;bottom:-29px;color:#a8bedf;
+ font-size:12px;
+}
+button{
+ border:0;border-radius:12px;padding:13px 18px;
+ margin:7px;background:linear-gradient(135deg,#087df2,#05c5d5);
+ color:white;font-weight:bold;font-size:14px;
+ cursor:pointer;
+}
+button:active{transform:scale(.96)}
+.secondary{background:#354867}
+#message{min-height:30px;color:#72e8ff;margin-top:15px}
+.rules{font-size:12px;line-height:2;color:#b5c5df}
+@media(max-width:400px){
+ #game{height:245px}
+ .peg{height:215px}
+ .rod{height:180px}
+ .disk{height:24px}
+}
+</style>
+</head>
+<body>
+
+<h1>♜ Tower Of Hanoi Pro</h1>
+<div class="sub">چالش برج هانوی | نسخه حرفه‌ای</div>
+
+<div class="panel">
+ <div class="stats">
+  <div class="stat">حرکت‌ها<strong id="moves">0</strong></div>
+  <div class="stat">حداقل حرکت<strong>31</strong></div>
+  <div class="stat">دیسک‌ها<strong>5</strong></div>
+ </div>
+
+ <div id="game">
+  <div class="peg" data-peg="0">
+   <div class="rod"></div><div class="base"></div>
+   <div class="disks"></div><small>میله اول</small>
+  </div>
+  <div class="peg selected" data-peg="1">
+   <div class="rod"></div><div class="base"></div>
+   <div class="disks"></div><small>میله دوم</small>
+  </div>
+  <div class="peg" data-peg="2">
+   <div class="rod"></div><div class="base"></div>
+   <div class="disks"></div><small>میله سوم</small>
+  </div>
+ </div>
+
+ <div id="message">یک دیسک را انتخاب کن و سپس میله مقصد را بزن.</div>
+ <button onclick="undo()">↶ برگشت</button>
+ <button class="secondary" onclick="resetGame()">⟳ شروع مجدد</button>
+ <button class="secondary" onclick="soundOn=!soundOn">♫ صدا روشن/خاموش</button>
+</div>
+
+<div class="panel rules">
+ <b>قوانین بازی</b><br>
+ ۱. هر بار فقط یک دیسک جابه‌جا می‌شود.<br>
+ ۲. دیسک بزرگ روی دیسک کوچک قرار نمی‌گیرد.<br>
+ ۳. برای پیروزی تمام دیسک‌ها را به میله سوم منتقل کن.
+</div>
+
+<script>
+const colors=[
+ "#ff4757","#ffa502","#2ed573",
+ "#1e90ff","#a55eea"
+];
+
+let pegs=[[],[5,4,3,2,1],[]];
+let moves=0;
+let selected=null;
+let history=[];
+let soundOn=true;
+let locked=false;
+
+const pegElements=[...document.querySelectorAll(".peg")];
+const moveText=document.getElementById("moves");
+const message=document.getElementById("message");
+
+function beep(freq=500,duration=.09){
+ if(!soundOn)return;
+ try{
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const osc=ctx.createOscillator();
+  const gain=ctx.createGain();
+  osc.frequency.value=freq;
+  osc.connect(gain);gain.connect(ctx.destination);
+  gain.gain.setValueAtTime(.08,ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+duration);
+  osc.start();osc.stop(ctx.currentTime+duration);
+ }catch(e){}
+}
+
+function render(){
+ pegElements.forEach((peg,i)=>{
+  peg.classList.toggle("selected",selected===i);
+  const area=peg.querySelector(".disks");
+  area.innerHTML="";
+  pegs[i].forEach(size=>{
+   const disk=document.createElement("div");
+   disk.className="disk";
+   disk.style.width=(35+size*11)+"%";
+   disk.style.background=`linear-gradient(135deg,${colors[size-1]},#202a50)`;
+   disk.title="دیسک شماره "+size;
+   area.appendChild(disk);
+  });
+ });
+ moveText.textContent=moves;
+}
+
+function clickPeg(i){
+ if(locked)return;
+
+ if(selected===null){
+  if(pegs[i].length===0){
+   message.textContent="اول یک میله دارای دیسک انتخاب کن.";
+   return;
+  }
+  selected=i;
+  message.textContent="حالا میله مقصد را انتخاب کن.";
+  beep(650);
+  render();
+  return;
+ }
+
+ if(selected===i){
+  selected=null;
+  message.textContent="انتخاب لغو شد.";
+  render();
+  return;
+ }
+
+ const from=selected;
+ const disk=pegs[from][pegs[from].length-1];
+ const target=pegs[i];
+
+ if(target.length>0 && target[target.length-1]<disk){
+  message.textContent="نمی‌توانی دیسک بزرگ را روی کوچک بگذاری!";
+  beep(180,.16);
+  selected=null;
+  render();
+  return;
+ }
+
+ history.push({
+  pegs:pegs.map(p=>[...p]),
+  moves:moves
+ });
+
+ target.push(pegs[from].pop());
+ moves++;
+ selected=null;
+ beep(500+disk*100);
+ render();
+
+ if(pegs[2].length===5){
+  const perfect=moves===31;
+  message.textContent=perfect?
+   "🏆 فوق‌العاده! با کمترین حرکت برنده شدی!":
+   "🎉 تبریک! برج هانوی را کامل کردی!";
+  beep(850,.3);
+  setTimeout(()=>beep(1100,.4),180);
+ }else{
+  message.textContent="حرکت انجام شد! ادامه بده.";
+ }
+}
+
+function undo(){
+ if(locked)return;
+ if(history.length===0){
+  message.textContent="حرکتی برای برگشت وجود ندارد.";
+  return;
+ }
+ const previous=history.pop();
+ pegs=previous.pegs.map(p=>[...p]);
+ moves=previous.moves;
+ selected=null;
+ message.textContent="حرکت قبلی برگشت داده شد.";
+ beep(350);
+ render();
+}
+
+function resetGame(){
+ pegs=[[],[5,4,3,2,1],[]];
+ moves=0;
+ selected=null;
+ history=[];
+ message.textContent="بازی از میله دوم شروع شد. موفق باشی!";
+ beep(550);
+ render();
+}
+
+pegElements.forEach((peg,i)=>{
+ peg.addEventListener("click",()=>clickPeg(i));
+});
+
+render();
+</script>
+</body>
+</html>
+
